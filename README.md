@@ -14,6 +14,7 @@ A command-line utility to clean MP3 metadata by removing specified strings from 
   - WOAR (Official artist/performer webpage - Author URL)
   - TXXX (User-defined text frames)
   - And any other text-based and URL frames
+- **Optional `--blank-comment`** - Clears the comment field on every MP3, including ID3v1 comments and all ID3v2 COMM frames
 - Recursively processes all MP3 files in a directory and subdirectories
 - Automatically trims whitespace after string removal
 - Provides detailed progress feedback with warnings for any problematic fields
@@ -23,13 +24,14 @@ A command-line utility to clean MP3 metadata by removing specified strings from 
 ## Usage
 
 ```bash
-mpclean <path> <string_to_remove>
+mpclean <path> <string_to_remove> [--blank-comment]
 ```
 
 ### Parameters
 
 - `path`: Directory path containing MP3 files (processes subdirectories recursively)
 - `string_to_remove`: The exact string to remove from all metadata fields
+- `--blank-comment`: Clear the comment field on every MP3 in the tree, including files that do not contain `string_to_remove`. Other fields are still cleaned with the removal string.
 
 ### Examples
 
@@ -42,6 +44,9 @@ mpclean "/home/user/music" " feat. Unknown Artist"
 
 # Remove website URLs from metadata
 mpclean ".\my-music" "www.example.com"
+
+# Also blank the comment field on every file
+mpclean ".\my-music" "www.example.com" --blank-comment
 ```
 
 ## Building from Source
@@ -56,14 +61,14 @@ dotnet build
 After building, you can run the application using:
 
 ```bash
-dotnet run -- <path> <string_to_remove>
+dotnet run -- <path> <string_to_remove> [--blank-comment]
 ```
 
 Or build and run the executable directly:
 
 ```bash
 dotnet publish -c Release
-./bin/Release/net8.0/mpclean <path> <string_to_remove>
+./bin/Release/net8.0/mpclean <path> <string_to_remove> [--blank-comment]
 ```
 
 ## Safety Notes

@@ -6,22 +6,29 @@ namespace MPClean
     {
         static void Main(string[] args)
         {
+            bool blankComment = false;
+            var positional = new List<string>();
 
-            args = new string[2];
-            args[0] = @"\\192.168.0.10\e$\Multimedia\Music\Taylor Swift\1989";
-            args[1] = @"www.SongsLover.pk";
+            foreach (var arg in args)
+            {
+                if (arg == "--blank-comment")
+                    blankComment = true;
+                else
+                    positional.Add(arg);
+            }
 
             // Validate command line arguments
-            if (args.Length != 2)
+            if (positional.Count != 2)
             {
-                Console.WriteLine("Usage: mpclean <path> <string_to_remove>");
+                Console.WriteLine("Usage: mpclean <path> <string_to_remove> [--blank-comment]");
                 Console.WriteLine("  path: Directory path containing MP3 files");
                 Console.WriteLine("  string_to_remove: String to remove from metadata");
+                Console.WriteLine("  --blank-comment: Clear the comment field on every MP3");
                 Environment.Exit(1);
             }
 
-            string targetPath = args[0];
-            string stringToRemove = args[1];
+            string targetPath = positional[0];
+            string stringToRemove = positional[1];
 
             // Validate path exists
             if (!Directory.Exists(targetPath))
@@ -32,7 +39,7 @@ namespace MPClean
 
             try
             {
-                ProcessMP3Files(targetPath, stringToRemove);
+                ProcessMP3Files(targetPath, stringToRemove, blankComment);
             }
             catch (Exception ex)
             {
@@ -41,7 +48,7 @@ namespace MPClean
             }
         }
 
-        static void ProcessMP3Files(string directoryPath, string stringToRemove)
+        static void ProcessMP3Files(string directoryPath, string stringToRemove, bool blankComment)
         {
             // Find all MP3 files in the directory and subdirectories
             var mp3Files = Directory.GetFiles(directoryPath, "*.mp3", SearchOption.AllDirectories);
@@ -62,7 +69,7 @@ namespace MPClean
                 {
                     Console.Write($"Processing: {Path.GetFileName(filePath)}... ");
 
-                    bool fileModified = ProcessSingleMP3File(filePath, stringToRemove);
+                    bool fileModified = ProcessSingleMP3File(filePath, stringToRemove, blankComment);
 
                     if (fileModified)
                     {
@@ -85,7 +92,7 @@ namespace MPClean
             Console.WriteLine($"\nCompleted! Processed {processedCount} files, modified {modifiedCount} files.");
         }
 
-        static bool ProcessSingleMP3File(string filePath, string stringToRemove)
+        static bool ProcessSingleMP3File(string filePath, string stringToRemove, bool blankComment)
         {
             bool fileModified = false;
 
@@ -102,6 +109,10 @@ namespace MPClean
                 {
                     // Skip properties that are not readable or writable
                     if (!property.CanRead || !property.CanWrite)
+                        continue;
+
+                    // Comment is cleared wholesale when --blank-comment is set
+                    if (blankComment && property.Name == "Comment")
                         continue;
 
                     try
@@ -334,6 +345,34 @@ namespace MPClean
                                 Console.WriteLine($"  Warning: Could not process frame '{frame.FrameId}': {ex.Message}");
                             }
                         }
+                    }
+                }
+
+                if (blankComment)
+                {
+                    bool hadComment = !string.IsNullOrEmpty(tag.Comment);
+                    TagLib.Id3v2.Tag? id3v2Tag = null;
+
+                    if (file.TagTypes.HasFlag(TagLib.TagTypes.Id3v2))
+                    {
+                        id3v2Tag = (TagLib.Id3v2.Tag)file.GetTag(TagLib.TagTypes.Id3v2);
+                        if (id3v2Tag != null && id3v2Tag.GetFrames<TagLib.Id3v2.CommentsFrame>().Any())
+                            hadComment = true;
+                    }
+
+                    if (hadComment)
+                    {
+                        // Clears ID3v1 and the preferred ID3v2 comment. Described COMM
+                        // frames are left behind by TagLib's setter, so remove them after.
+                        tag.Comment = string.Empty;
+
+                        if (id3v2Tag != null)
+                        {
+                            foreach (var frame in id3v2Tag.GetFrames<TagLib.Id3v2.CommentsFrame>().ToList())
+                                id3v2Tag.RemoveFrame(frame);
+                        }
+
+                        tagModified = true;
                     }
                 }
 
